@@ -1,0 +1,6 @@
+node_modules/
+dist/
+grime-gleam-3d-playstore/
+.claude/
+.DS_Store
+*.log
