@@ -21,6 +21,8 @@ export class FoleyEngine {
   private volume = 0.8;
   private userMuted = false;
   private adMuted = false;
+  private portalMuted = false;
+  private hiddenMuted = false;
   private initialized = false;
 
   public unlock(): void {
@@ -121,7 +123,7 @@ export class FoleyEngine {
   }
 
   private effectiveVolume(): number {
-    if (this.userMuted || this.adMuted) return 0;
+    if (this.userMuted || this.adMuted || this.portalMuted || this.hiddenMuted) return 0;
     return this.volume;
   }
 
@@ -137,6 +139,16 @@ export class FoleyEngine {
 
   public setAdMuted(muted: boolean): void {
     this.adMuted = muted;
+    this.applyGain();
+  }
+
+  public setPortalMuted(muted: boolean): void {
+    this.portalMuted = muted;
+    this.applyGain();
+  }
+
+  public setHiddenMuted(muted: boolean): void {
+    this.hiddenMuted = muted;
     this.applyGain();
   }
 

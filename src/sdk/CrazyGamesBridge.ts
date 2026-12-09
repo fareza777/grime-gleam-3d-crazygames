@@ -1,5 +1,10 @@
 type AdType = 'midgame' | 'rewarded';
 
+interface CrazyGamesSettings {
+  muteAudio?: boolean;
+  disableChat?: boolean;
+}
+
 interface CrazyGamesSDK {
   init: () => Promise<void>;
   environment?: string;
@@ -9,6 +14,8 @@ interface CrazyGamesSDK {
     happytime: () => void;
     loadingStart?: () => void;
     loadingStop?: () => void;
+    settings?: CrazyGamesSettings;
+    addSettingsChangeListener?: (listener: (settings: CrazyGamesSettings) => void) => void;
   };
   ad: {
     requestAd: (
@@ -38,14 +45,23 @@ declare global {
 class CrazyGamesBridge {
   private sdk: CrazyGamesSDK | null = null;
   private initialized = false;
+  private loadingStarted = false;
+  private loadingStopped = false;
   private isPlaying = false;
   private isAdActive = false;
+  private portalMuted = false;
   private onPauseForAd: (() => void) | null = null;
   private onResumeFromAd: (() => void) | null = null;
+  private onPortalMuteChange: ((muted: boolean) => void) | null = null;
 
   public bindAudioLifecycle(onPause: () => void, onResume: () => void): void {
     this.onPauseForAd = onPause;
     this.onResumeFromAd = onResume;
+  }
+
+  public bindPortalMuteHandler(onChange: (muted: boolean) => void): void {
+    this.onPortalMuteChange = onChange;
+    onChange(this.portalMuted);
   }
 
   public async init(): Promise<void> {
@@ -57,12 +73,13 @@ class CrazyGamesBridge {
     }
 
     try {
-      // Timeout-protected init so local/offline builds never stall
+      // Short timeout-protected init so local/offline builds never stall
       await Promise.race([
         candidate.init(),
-        new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+        new Promise<void>((resolve) => setTimeout(resolve, 1200)),
       ]);
       this.sdk = candidate;
+      this.syncPortalSettings();
     } catch {
       this.sdk = null;
     } finally {
@@ -70,7 +87,26 @@ class CrazyGamesBridge {
     }
   }
 
+  private syncPortalSettings(): void {
+    if (!this.sdk?.game) return;
+    try {
+      const initialMute = Boolean(this.sdk.game.settings?.muteAudio);
+      this.portalMuted = initialMute;
+      this.onPortalMuteChange?.(initialMute);
+      this.sdk.game.addSettingsChangeListener?.((settings) => {
+        if (typeof settings?.muteAudio === 'boolean') {
+          this.portalMuted = settings.muteAudio;
+          this.onPortalMuteChange?.(this.portalMuted);
+        }
+      });
+    } catch {
+      // ignore outside portal
+    }
+  }
+
   public loadingStart(): void {
+    if (this.loadingStarted) return;
+    this.loadingStarted = true;
     try {
       this.sdk?.game?.loadingStart?.();
     } catch {
@@ -79,6 +115,8 @@ class CrazyGamesBridge {
   }
 
   public loadingStop(): void {
+    if (this.loadingStopped) return;
+    this.loadingStopped = true;
     try {
       this.sdk?.game?.loadingStop?.();
     } catch {

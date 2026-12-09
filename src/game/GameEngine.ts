@@ -81,6 +81,9 @@ export class GameEngine {
   private isSpraying = false;
   private isRotatingDrag = false;
   private lastDragX = 0;
+  private activeTouches = new Map<number, { x: number; y: number }>();
+  private lastTwoFingerX = 0;
+  private isTouchInput = false;
   private keysDown = new Set<string>();
   private btnRotDir = 0;
 
@@ -126,6 +129,7 @@ export class GameEngine {
     relicName: document.getElementById('hud-relic-name')!,
     rushTimer: document.getElementById('hud-rush-timer')!,
     rushTime: document.getElementById('hud-rush-time')!,
+    cleanLabel: document.getElementById('hud-clean-label')!,
     cleanPct: document.getElementById('hud-clean-pct')!,
     progressFill: document.getElementById('hud-progress-fill')!,
     partsDots: document.getElementById('hud-parts-dots')!,
@@ -261,6 +265,9 @@ export class GameEngine {
         this.foley.setAdMuted(false);
       }
     );
+    cgBridge.bindPortalMuteHandler((muted) => {
+      this.foley.setPortalMuted(muted);
+    });
 
     this.applySavedSettings();
     this.loadRelic(this.save.state.currentRelicIndex, false);
@@ -357,6 +364,7 @@ export class GameEngine {
 
     this.el.tierBadge.textContent = `TIER ${def.tier}`;
     this.el.relicName.textContent = rush ? `${def.name} (RUSH)` : def.name;
+    this.el.cleanLabel.textContent = window.innerWidth <= 860 ? def.name.toUpperCase() : 'RESTORATION';
     this.el.rushTimer.classList.toggle('hidden', !rush);
     this.el.partsDots.innerHTML = this.relicParts
       .map((p) => `<span class="part-dot" data-part="${p.id}"></span>`)
@@ -384,12 +392,15 @@ export class GameEngine {
   }
 
   private startWorkshop(): void {
+    if (this.started) return;
     this.foley.unlock();
     this.foley.playClick();
     this.started = true;
     this.el.titleScreen.classList.add('hidden');
     this.el.hud.classList.remove('hidden');
-    this.el.reticle.classList.remove('hidden');
+    if (!this.isTouchInput) {
+      this.el.reticle.classList.remove('hidden');
+    }
     cgBridge.gameplayStart();
     this.updateOnboardingBanner();
   }
@@ -780,12 +791,23 @@ export class GameEngine {
         1 / Math.max(1, window.innerWidth * dpr),
         1 / Math.max(1, window.innerHeight * dpr)
       );
+      this.el.cleanLabel.textContent =
+        window.innerWidth <= 860 ? this.currentRelicDef.name.toUpperCase() : 'RESTORATION';
     });
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
     this.canvas.addEventListener('pointerdown', (e) => {
       if (!this.started || this.paused) return;
+      if (e.pointerType === 'touch') {
+        this.isTouchInput = true;
+        this.el.reticle.classList.add('hidden');
+        this.activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      } else {
+        this.isTouchInput = false;
+        this.el.reticle.classList.remove('hidden');
+      }
+
       if (this.contractComplete) {
         if (this.inspectingMasterpiece) {
           this.isRotatingDrag = true;
@@ -794,6 +816,17 @@ export class GameEngine {
         return;
       }
       this.foley.unlock();
+
+      // 2-finger touch gesture rotates the turntable smoothly on mobile/tablet!
+      if (e.pointerType === 'touch' && this.activeTouches.size >= 2) {
+        this.isSpraying = false;
+        this.isRotatingDrag = true;
+        let sumX = 0;
+        for (const t of this.activeTouches.values()) sumX += t.x;
+        this.lastTwoFingerX = sumX / this.activeTouches.size;
+        return;
+      }
+
       this.updatePointerCoords(e.clientX, e.clientY);
 
       if (e.button === 2 || e.button === 1) {
@@ -802,13 +835,32 @@ export class GameEngine {
       } else {
         this.isSpraying = true;
         this.el.reticle.classList.add('spraying');
-        this.canvas.setPointerCapture(e.pointerId);
+        try {
+          this.canvas.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore synthetic pointer events
+        }
       }
     });
 
     window.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch' && this.activeTouches.has(e.pointerId)) {
+        this.activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this.activeTouches.size >= 2) {
+          let sumX = 0;
+          for (const t of this.activeTouches.values()) sumX += t.x;
+          const avgX = sumX / this.activeTouches.size;
+          const dx = avgX - this.lastTwoFingerX;
+          this.lastTwoFingerX = avgX;
+          this.turntableAngle += dx * 0.014;
+          this.turntableTargetVel = Math.max(-5.5, Math.min(5.5, dx * 0.28));
+          this.hasRotatedOnce = true;
+          return;
+        }
+      }
+
       this.updatePointerCoords(e.clientX, e.clientY);
-      if (this.isRotatingDrag) {
+      if (this.isRotatingDrag && this.activeTouches.size < 2) {
         const dx = e.clientX - this.lastDragX;
         this.lastDragX = e.clientX;
         this.turntableAngle += dx * 0.011;
@@ -817,20 +869,45 @@ export class GameEngine {
       }
     });
 
-    window.addEventListener('pointerup', (e) => {
+    const endPointer = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        this.activeTouches.delete(e.pointerId);
+        if (this.activeTouches.size === 0) {
+          this.isSpraying = false;
+          this.isRotatingDrag = false;
+          this.el.reticle.classList.remove('spraying');
+        }
+        return;
+      }
       if (e.button === 2 || e.button === 1 || this.inspectingMasterpiece) {
         this.isRotatingDrag = false;
       } else {
         this.isSpraying = false;
         this.el.reticle.classList.remove('spraying');
       }
-    });
+    };
+    window.addEventListener('pointerup', endPointer);
+    window.addEventListener('pointercancel', endPointer);
 
     window.addEventListener('blur', () => {
       this.isSpraying = false;
       this.isRotatingDrag = false;
+      this.activeTouches.clear();
       this.keysDown.clear();
       this.foley.updateSpray(false, this.activeTool, false, null, false);
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      const hidden = document.hidden;
+      this.foley.setHiddenMuted(hidden);
+      if (hidden) {
+        this.isSpraying = false;
+        this.isRotatingDrag = false;
+        this.activeTouches.clear();
+        this.keysDown.clear();
+        this.foley.updateSpray(false, this.activeTool, false, null, false);
+        this.save.save();
+      }
     });
 
     this.canvas.addEventListener(
@@ -844,6 +921,16 @@ export class GameEngine {
     );
 
     window.addEventListener('keydown', (e) => {
+      // Prevent CrazyGames host page scrolling when pressing Space or Arrow keys
+      if (
+        e.code === 'Space' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'ArrowDown' ||
+        e.code === 'ArrowLeft' ||
+        e.code === 'ArrowRight'
+      ) {
+        e.preventDefault();
+      }
       if (e.repeat && ['1', '2', '3', '4', 'q', 'Q', 'r', 'R', 'v', 'V', 'm', 'M'].includes(e.key)) {
         return;
       }
@@ -876,7 +963,17 @@ export class GameEngine {
       this.keysDown.delete(e.code);
     });
 
-    this.el.btnPlay.addEventListener('click', () => this.startWorkshop());
+    // 1-Click Instant Play: clicking START WORKSHOP OR anywhere on the title overlay starts immediately!
+    this.el.btnPlay.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.startWorkshop();
+    });
+    this.el.titleScreen.addEventListener('click', () => {
+      this.startWorkshop();
+    });
+    this.el.onboardingToast.addEventListener('click', () => {
+      this.el.onboardingToast.classList.add('hidden');
+    });
 
     document.querySelectorAll<HTMLButtonElement>('.tool-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1101,8 +1198,17 @@ export class GameEngine {
     const relicRadius = this.currentRelic?.radius ?? 1.1;
     const centerY = this.currentRelic?.centerY ?? 0.9;
     const sprayZoom = this.isSpraying && this.started && !this.paused ? 0.965 : 1.0;
-    const dist = (relicRadius * 2.48 + 1.10) * preset.distanceMult * this.camDistanceScale * sprayZoom;
-    const parallaxX = this.started ? this.pointerNDC.x * 0.14 : 0;
+    const aspect = this.camera.aspect;
+    const portraitPullback = aspect < 0.88 ? Math.min(1.56, 0.96 / Math.max(0.45, aspect)) : 1.0;
+    const compactHeightPullback = window.innerHeight <= 520 && aspect >= 1.1 ? 1.08 : 1.0;
+    const dist =
+      (relicRadius * 2.48 + 1.10) *
+      preset.distanceMult *
+      this.camDistanceScale *
+      sprayZoom *
+      portraitPullback *
+      compactHeightPullback;
+    const parallaxX = this.started && !this.isTouchInput ? this.pointerNDC.x * 0.14 : 0;
     const shakeX = (Math.random() - 0.5) * this.camShake;
     const shakeY = (Math.random() - 0.5) * this.camShake;
 
@@ -1111,7 +1217,8 @@ export class GameEngine {
       centerY + Math.sin(preset.elevation) * dist + shakeY,
       Math.cos(preset.elevation) * dist
     );
-    const desiredLook = new THREE.Vector3(0, centerY - 0.04, 0);
+    const lookOffsetY = aspect < 0.88 ? -0.02 : -0.04;
+    const desiredLook = new THREE.Vector3(0, centerY + lookOffsetY, 0);
     this.currentCamPos.lerp(desiredCam, Math.min(1, dt * 6));
     this.currentLookAt.lerp(desiredLook, Math.min(1, dt * 6));
     this.camera.position.copy(this.currentCamPos);
