@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Grime &amp; Gleam 3D — Relic Restoration Workshop</title>
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+    <script type="module" crossorigin src="./assets/index-_WW-26EP.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-Dc8A54-_.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-CUHhYqG2.css">
+  </head>
+  <body class="theme-dusk">
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+      <div id="screen-vignette" aria-hidden="true"></div>
+
+      <!-- Custom Wash Crosshair Reticle -->
+      <div id="spray-reticle" class="hidden" aria-hidden="true">
+        <div class="reticle-ring"></div>
+        <div class="reticle-dot"></div>
+      </div>
+
+      <!-- Floating Score / Part Cleared Popups -->
+      <div id="floating-layer" aria-hidden="true"></div>
+
+      <!-- Loading Overlay -->
+      <div id="loading-screen" class="overlay-screen">
+        <div class="loading-card">
+          <div class="brand-emblem">
+            <img src="./favicon.png" alt="Grime &amp; Gleam 3D" width="60" height="60" class="brand-emblem-img" />
+          </div>
+          <h1 class="loading-title">GRIME &amp; GLEAM <span>3D</span></h1>
+          <p class="loading-sub">Preparing Artisan Restoration Workshop...</p>
+          <div class="loading-bar-track">
+            <div id="loading-bar-fill" class="loading-bar-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Title Overlay (Live 3D Workshop Visible Behind!) -->
+      <div id="title-screen" class="overlay-screen hidden">
+        <div class="title-panel">
+          <div class="title-badge">3D RESTORATION WORKSHOP</div>
+          <h1 class="game-logo">GRIME <span>&amp;</span> GLEAM <em class="logo-3d">3D</em></h1>
+          <p class="game-tagline">
+            Blast away mud, melt stubborn rust with foam, and restore forgotten relics to mirror shine.
+          </p>
+          <div class="title-actions">
+            <button id="btn-play" class="btn-primary btn-hero">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+              <span id="btn-play-label">START WORKSHOP</span>
+            </button>
+          </div>
+          <div class="title-instant-hint">Click anywhere or press Space to wash immediately</div>
+          <div class="title-controls-strip">
+            <span><strong>Left Drag</strong> Spray</span>
+            <span><strong>Right Drag / A-D</strong> Rotate</span>
+            <span><strong>1–4</strong> Tools</span>
+            <span><strong>Q</strong> Dirt Radar</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Gameplay HUD -->
+      <div id="hud" class="hidden">
+        <!-- Top Compact Bar -->
+        <header class="hud-top">
+          <div class="hud-left">
+            <div class="pill coin-pill" title="Workshop Funds">
+              <span class="coin-icon">●</span>
+              <span id="hud-coins">0</span>
+            </div>
+            <div class="pill tier-pill">
+              <span id="hud-tier-badge">TIER 1</span>
+              <span id="hud-relic-name">Harbor Brass Lantern</span>
+            </div>
+            <div id="hud-rush-timer" class="pill rush-pill hidden">
+              <span class="rush-dot"></span>
+              <span id="hud-rush-time">01:30</span>
+            </div>
+          </div>
+
+          <!-- Center Progress Meter + Live Combo Streak -->
+          <div class="hud-progress-wrap">
+            <div class="progress-header">
+              <span id="hud-clean-label">RESTORATION</span>
+              <div class="progress-header-right">
+                <span id="hud-combo-pill" class="combo-pill hidden">COMBO x1.5</span>
+                <strong id="hud-clean-pct">0.0%</strong>
+              </div>
+            </div>
+            <div class="progress-track">
+              <div id="hud-progress-fill" class="progress-fill"></div>
+            </div>
+            <div id="hud-parts-dots" class="parts-dots"></div>
+          </div>
+
+          <!-- Right Action Icons -->
+          <div class="hud-right">
+            <button id="btn-contracts" class="icon-btn text-pill-btn" title="Relic Contracts & Gallery">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+                <rect x="4" y="3" width="16" height="18" rx="2" />
+                <line x1="8" y1="8" x2="16" y2="8" />
+                <line x1="8" y1="12" x2="16" y2="12" />
+                <line x1="8" y1="16" x2="12" y2="16" />
+              </svg>
+              <span>Relics</span>
+            </button>
+            <button id="btn-shop" class="icon-btn text-pill-btn accent-btn" title="Workshop Upgrades">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+              </svg>
+              <span>Upgrades</span>
+              <span id="shop-notif-dot" class="notif-dot hidden"></span>
+            </button>
+            <button id="btn-mute" class="icon-btn" title="Toggle Sound (M)">
+              <svg id="icon-sound-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+              <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="23" y1="9" x2="17" y2="15" />
+                <line x1="17" y1="9" x2="23" y2="15" />
+              </svg>
+            </button>
+            <button id="btn-settings" class="icon-btn" title="Settings & Controls">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Compact Part Checklist (Left Edge, unobtrusive) -->
+        <aside id="parts-panel" class="parts-panel">
+          <div class="parts-panel-title">PARTS</div>
+          <div id="parts-list" class="parts-list"></div>
+        </aside>
+
+        <!-- In-World Contextual Onboarding Callout -->
+        <div id="onboarding-toast" class="onboarding-toast hidden">
+          <div class="onboarding-pulse"></div>
+          <div class="onboarding-text">
+            <strong id="onboarding-title">HOLD &amp; DRAG TO WASH</strong>
+            <span id="onboarding-desc">Spray the muddy surface to reveal gleaming brass underneath.</span>
+          </div>
+        </div>
+
+        <!-- Optional Rewarded Turbo Surge Pill -->
+        <button id="btn-turbo-boost" class="boost-pill hidden" title="Watch short ad for 45s Super Pressure Surge">
+          <span class="boost-icon">⚡</span>
+          <span id="boost-label">FREE 2x SURGE</span>
+        </button>
+
+        <!-- Active Surge Timer Indicator -->
+        <div id="surge-active-pill" class="surge-active-pill hidden">
+          ⚡ SUPER PRESSURE: <strong id="surge-time-left">45s</strong>
+        </div>
+
+        <!-- Bottom Tool Dock & Turntable Controls -->
+        <footer class="hud-bottom">
+          <!-- Turntable Rotate & Tilt Controls (Great for Mouse AND Touch!) -->
+          <div class="turntable-dock">
+            <button id="btn-rot-left" class="turn-btn" title="Rotate Left (A / ←)">◀</button>
+            <button id="btn-auto-spin" class="turn-btn spin-btn" title="Auto-Rotate Turntable (R)">⟳</button>
+            <button id="btn-rot-right" class="turn-btn" title="Rotate Right (D / →)">▶</button>
+            <button id="btn-cam-angle" class="turn-btn angle-btn" title="Switch Camera Angle (V)">↕</button>
+          </div>
+
+          <!-- 4 Restoration Tools (Crisp Cross-Platform Inline SVGs) -->
+          <div class="tools-dock" id="tools-dock">
+            <button class="tool-btn active" data-tool="water" title="Water Jet (1) — Fast on mud & soot">
+              <span class="tool-key">1</span>
+              <span class="tool-icon">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="#0ea5e9" stroke="#0369a1" stroke-width="1.6">
+                  <path d="M12 2.6C12 2.6 5.5 10.2 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 10.2 12 2.6 12 2.6z" />
+                </svg>
+              </span>
+              <span class="tool-name">Water Jet</span>
+            </button>
+            <button class="tool-btn" data-tool="foam" title="Active Foam (2) — Dissolves heavy rust & moss">
+              <span class="tool-key">2</span>
+              <span class="tool-icon">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.8">
+                  <circle cx="9" cy="14" r="5" />
+                  <circle cx="16.5" cy="10" r="3.5" />
+                  <circle cx="13.5" cy="5.5" r="2" />
+                </svg>
+              </span>
+              <span class="tool-name">Active Foam</span>
+              <span class="tool-lock hidden">
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <rect x="5" y="11" width="14" height="10" rx="2" />
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>
+              </span>
+            </button>
+            <button class="tool-btn" data-tool="turbo" title="Turbo Rotary (3) — Shreds thick rust & barnacles">
+              <span class="tool-key">3</span>
+              <span class="tool-icon">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#ef4444" stroke-width="2.2" stroke-linecap="round">
+                  <path d="M12 12m-2 0a2 2 0 1 0 4 0a4 4 0 1 0 -8 0a6 6 0 1 0 12 0a8 8 0 1 0 -16 0" />
+                </svg>
+              </span>
+              <span class="tool-name">Turbo Jet</span>
+              <span class="tool-lock hidden">
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <rect x="5" y="11" width="14" height="10" rx="2" />
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>
+              </span>
+            </button>
+            <button class="tool-btn" data-tool="polish" title="Mirror Buffer (4) — Extra shine bonus on clean parts">
+              <span class="tool-key">4</span>
+              <span class="tool-icon">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="#fbbf24" stroke="#b45309" stroke-width="1.5">
+                  <path d="M12 2l2.3 6.7L21 11l-6.7 2.3L12 20l-2.3-6.7L3 11l6.7-2.3L12 2z" />
+                </svg>
+              </span>
+              <span class="tool-name">Polisher</span>
+              <span class="tool-lock hidden">
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <rect x="5" y="11" width="14" height="10" rx="2" />
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>
+              </span>
+            </button>
+          </div>
+
+          <!-- Dirt Radar Button -->
+          <button id="btn-radar" class="radar-btn" title="Dirt Radar (Q) — Highlights remaining grime">
+            <span class="radar-icon">◎</span>
+            <span class="radar-label">RADAR <small>Q</small></span>
+          </button>
+        </footer>
+      </div>
+
+      <!-- Contract Complete Celebration Modal -->
+      <div id="complete-modal" class="modal-backdrop hidden">
+        <div class="modal-card complete-card">
+          <div class="complete-ribbon">RESTORATION COMPLETE</div>
+          <h2 id="complete-relic-title">Harbor Brass Lantern</h2>
+          <div id="complete-stars" class="complete-stars">★★★</div>
+          <p id="complete-flavor" class="complete-flavor">
+            Gleaming like the day it left the foundry.
+          </p>
+          <div class="payout-breakdown">
+            <div class="payout-row">
+              <span>Base Contract</span>
+              <strong id="payout-base">+$120</strong>
+            </div>
+            <div class="payout-row">
+              <span>Shine &amp; Speed Bonus</span>
+              <strong id="payout-bonus">+$40</strong>
+            </div>
+            <div class="payout-row total-row">
+              <span>Total Earned</span>
+              <strong id="payout-total">+$160</strong>
+            </div>
+          </div>
+          <div class="complete-actions">
+            <button id="btn-double-payout" class="btn-reward">
+              <span>▶ Watch Ad: 2x Payout</span>
+              <strong id="double-payout-amount">+$320</strong>
+            </button>
+            <button id="btn-next-relic" class="btn-primary">
+              NEXT RELIC CONTRACT →
+            </button>
+            <div class="complete-sub-actions">
+              <button id="btn-inspect-360" class="btn-secondary">
+                ⟳ INSPECT 360°
+              </button>
+              <button id="btn-replay-rush" class="btn-secondary hidden">
+                ⚡ RUSH MODE (2x)
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Floating Return Bar while Inspecting Restored Masterpiece in 360° -->
+      <div id="inspect-bar" class="inspect-bar hidden">
+        <span>Drag or ◀ ▶ to admire your restored relic</span>
+        <button id="btn-exit-inspect" class="btn-primary">BACK TO REWARD</button>
+      </div>
+
+      <!-- Workshop Upgrades Modal -->
+      <div id="shop-modal" class="modal-backdrop hidden">
+        <div class="modal-card shop-card">
+          <div class="modal-header">
+            <div>
+              <h2>Workshop Upgrades</h2>
+              <p class="modal-sub">Upgrade your rig to strip heavy rust faster and earn bigger contracts.</p>
+            </div>
+            <div class="modal-header-right">
+              <div class="pill coin-pill">
+                <span class="coin-icon">●</span>
+                <span id="shop-coins">0</span>
+              </div>
+              <button id="btn-close-shop" class="close-btn">✕</button>
+            </div>
+          </div>
+          <div id="shop-grid" class="shop-grid"></div>
+        </div>
+      </div>
+
+      <!-- Relic Contracts & Gallery Modal -->
+      <div id="contracts-modal" class="modal-backdrop hidden">
+        <div class="modal-card contracts-card">
+          <div class="modal-header">
+            <div>
+              <h2>Relic Contracts &amp; Gallery</h2>
+              <p class="modal-sub">Restore relics to unlock Maritime Salvage &amp; Royal Museum tiers.</p>
+            </div>
+            <button id="btn-close-contracts" class="close-btn">✕</button>
+          </div>
+          <div id="contracts-grid" class="contracts-grid"></div>
+        </div>
+      </div>
+
+      <!-- Settings Modal -->
+      <div id="settings-modal" class="modal-backdrop hidden">
+        <div class="modal-card settings-card">
+          <div class="modal-header">
+            <h2>Workshop Settings</h2>
+            <button id="btn-close-settings" class="close-btn">✕</button>
+          </div>
+          <div class="settings-body">
+            <label class="setting-row">
+              <span>Foley Sound Volume</span>
+              <input id="setting-volume" type="range" min="0" max="100" value="80" />
+            </label>
+            <label class="setting-row">
+              <span>Theme Style</span>
+              <select id="setting-theme">
+                <option value="dusk" selected>Evening Forge (Dark)</option>
+                <option value="light">Sunlit Courtyard (Light)</option>
+              </select>
+            </label>
+            <label class="setting-row">
+              <span>Graphics Quality</span>
+              <select id="setting-quality">
+                <option value="high">High (Shadows &amp; Mist)</option>
+                <option value="balanced">Balanced (Chromebook / Mobile)</option>
+              </select>
+            </label>
+            <div class="controls-box">
+              <strong>Controls</strong>
+              <ul>
+                <li><b>Left Click / Touch Drag</b>: Spray active tool</li>
+                <li><b>Right Drag / A &amp; D / ◀ ▶</b>: Rotate turntable</li>
+                <li><b>Scroll / ↕ Button</b>: Adjust camera angle &amp; zoom</li>
+                <li><b>1–4 Keys</b>: Switch Water / Foam / Turbo / Polisher</li>
+                <li><b>Q Key</b>: Activate Dirt Radar pulse</li>
+              </ul>
+            </div>
+            <div class="settings-footer">
+              <button id="btn-reset-save" class="btn-danger-ghost">Reset Workshop Progress</button>
+              <button id="btn-resume-settings" class="btn-primary">Resume Workshop</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </body>
+</html>
